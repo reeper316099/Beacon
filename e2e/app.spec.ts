@@ -189,7 +189,7 @@ test.describe('Beacon end to end', () => {
     }
   })
 
-  test('performance: hotkey-equivalent show → visible, reported (budget enforced in the nightly job)', async ({
+  test('performance: hotkey-equivalent show → visible, reported (budget: BEACON_BUDGET_SHOW_MS)', async ({
     browserName: _bn,
   }, info) => {
     void _bn
@@ -209,7 +209,7 @@ test.describe('Beacon end to end', () => {
         `hotkey→visible p50=${p50}ms (n=${st.perf.hotkeyToVisibleMs.n}) coldStart=${st.perf.coldStartMs}ms rss≈${st.perf.rssMB}MB`,
       )
       expect(st.perf.hotkeyToVisibleMs.n).toBeGreaterThan(5)
-      const budget = Number(process.env['BEACON_BUDGET_SHOW_MS'] ?? 400) // generous by default; the nightly job sets 60
+      const budget = Number(process.env['BEACON_BUDGET_SHOW_MS'] ?? 400) // generous by default; set 60 to check the real budget
       expect(p50).toBeLessThan(budget)
     } finally {
       await b.close()

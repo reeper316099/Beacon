@@ -37,5 +37,5 @@ From `npx playwright test` against `electron-builder --dir` output (synthetic 3-
 | Cold start → tray-resident                               | < 2 s        | ≈ 0.2–0.35 s (fixture); ≈ 0.7–0.9 s with real app discovery |
 | Idle memory (footprint, 100k-file index + all providers) | < ~200 MB    | ≈ 205 MB                                                    |
 
-- CI runs the same e2e on Windows, Linux (xvfb) and macOS for every push; the **nightly** workflow enforces the budgets (`BEACON_BUDGET_SHOW_MS=60`, bench p95 < 16 ms) so noisy shared runners can't flake normal builds. Windows/Linux numbers will appear in the nightly job logs; none were measured locally.
+- CI runs the same e2e on Windows, Linux (xvfb) and macOS for every push, with a generous hotkey → visible budget (400 ms) so noisy shared runners don't flake builds. The strict budgets (`BEACON_BUDGET_SHOW_MS=60`, `BEACON_ENFORCE_BUDGET=1` for the bench) are not enforced anywhere automatically; run `npm run bench` and the performance e2e locally. Windows/Linux numbers were never measured locally.
 - Accessibility: axe-core runs in e2e on the launcher and Settings (0 violations at the time of writing).
