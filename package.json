@@ -1,46 +1,31 @@
 {
-  "name": "beacon-monorepo",
+  "name": "beacon",
   "private": true,
   "version": "1.0.3",
   "license": "MIT",
   "type": "module",
   "workspaces": [
-    "apps/*",
-    "packages/*",
-    "go/frontend"
+    "frontend"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json && tsc -p go/frontend/tsconfig.json",
+    "build:ui": "npm run build -w @beacon/frontend",
+    "dev:ui": "npm run dev -w @beacon/frontend",
+    "typecheck": "tsc -p frontend/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "bench": "tsx packages/core/bench/bench.ts",
-    "guard": "node scripts/guard.mjs",
-    "dev": "npm run dev -w @beacon/desktop",
-    "build": "npm run build -w @beacon/desktop",
-    "measure:memory": "node scripts/measure-memory.mjs",
-    "dist": "npm run dist -w @beacon/desktop",
-    "icon": "node scripts/make-icon.mjs",
-    "e2e": "playwright test",
-    "pack": "npm run icon && npm run build -w @beacon/desktop && npm run pack -w @beacon/desktop"
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^9.0.0",
-    "@playwright/test": "^1.64.1",
-    "@types/node": "^22.0.0",
+    "axe-core": "^4.10.0",
     "eslint": "^9.0.0",
-    "fast-check": "^4.0.0",
     "globals": "^17.13.0",
     "prettier": "^3.0.0",
-    "tsx": "^4.0.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.0.0",
-    "vitest": "^3.2.0"
+    "@types/node": "^22.0.0"
   }
 }

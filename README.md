@@ -18,7 +18,7 @@ Everything is a provider with one contract; each can be switched off. See [docs/
 
 ## Install
 
-Download an installer from the [Releases](../../releases) page (Windows NSIS/portable, macOS universal dmg, Linux AppImage/deb/rpm). Builds are **unsigned**; first-launch steps are in [docs/PLATFORMS.md](docs/PLATFORMS.md). On Linux/Wayland, bind your desktop's shortcut to `beacon toggle`.
+Download an installer from the [Releases](../../releases) page (Windows NSIS/portable, macOS universal dmg, Linux deb/rpm/tar.gz). Builds are **unsigned**; first-launch steps are in [docs/PLATFORMS.md](docs/PLATFORMS.md). On Linux/Wayland, bind your desktop's shortcut to `beacon toggle`.
 
 ## Use
 
@@ -27,9 +27,10 @@ Default shortcut **Alt+Space** (Option+Space on macOS). Type to search; **↵** 
 ## Develop
 
 ```bash
-npm install
-npm run dev
-npm test && npm run lint && npm run typecheck && npm run e2e
+npm ci && npm run build:ui        # the React UI (frontend/), embedded into the binary
+go run ./cmd/beacon               # the app (Go + Wails v3)
+go test ./... && go run ./cmd/guard
+BEACON_E2E_BIN=/path/to/beacon go test -tags e2e ./e2e
 ```
 
 [Developer guide](docs/CONTRIBUTING-DEV.md) · [Architecture](docs/ARCHITECTURE.md)

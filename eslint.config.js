@@ -2,13 +2,14 @@ import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import globals from 'globals'
 
+// Lints the UI (frontend/) and the extension SDK helpers. The app itself is Go (go vet).
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/out/**', '**/node_modules/**', 'coverage/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'coverage/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { languageOptions: { globals: globals.node } },
+  { languageOptions: { globals: { ...globals.node, ...globals.browser } } },
   {
-    files: ['apps/desktop/src/renderer/**', 'go/frontend/src/**'],
+    files: ['frontend/src/**'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {

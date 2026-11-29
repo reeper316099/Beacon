@@ -19,3 +19,7 @@ playwright-report/
 # Go build/test byproducts
 *.test
 *.prof
+
+# Packaging byproducts
+build/
+cmd/beacon/*.syso

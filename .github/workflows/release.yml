@@ -1,5 +1,6 @@
 name: Release
-# Push a tag like v0.1.0 to build installers for all three platforms and publish a GitHub release.
+# Push a tag like v1.2.3 to build installers for all three platforms and publish a GitHub release.
+# The version of the installers (file names and the app's own version) comes from the tag.
 # Builds are UNSIGNED (see docs/PLATFORMS.md for how to add signing and notarization).
 on:
   push:
@@ -13,50 +14,70 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, args: --win }
-          - { os: macos-latest, args: --mac }
-          - { os: ubuntu-latest, args: --linux }
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Linux packaging tools
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Linux GUI libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - run: npm ci
-      - run: npm run guard
-      - run: npm test
-      - run: npm run icon
-      - run: npm run build
-      - name: Package
-        # electron-builder finds the homepage (required for .deb/.rpm) from a .git folder next to
-        # package.json, which this monorepo layout doesn't have; take it from the repo running the job.
-        # The version of the installers (file names and the app's own version) comes from the tag,
-        # so package.json does not have to be bumped for a release.
-        # --publish never: this job only builds; the release job below publishes.
-        shell: bash
-        run: >
-          npx electron-builder ${{ matrix.args }} --publish never
-          -c.extraMetadata.homepage="$HOMEPAGE"
-          -c.extraMetadata.version="${VERSION#v}"
-        working-directory: apps/desktop
+      - run: npm run build:ui
+      - run: go test ./...
+
+      - name: Package (macOS, universal)
+        if: runner.os == 'macOS'
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CGO_ENABLED: '1'
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          v="${VERSION#v}"
+          for a in arm64 amd64; do
+            GOARCH=$a go build -trimpath -ldflags "-s -w -X main.version=$v" -o "build/beacon-$a" ./cmd/beacon
+          done
+          go run ./cmd/package -target darwin -version "$v" -bin build/beacon-arm64 -bin build/beacon-amd64
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          v="${VERSION#v}"
+          go run ./cmd/make-icon -out build/icon.png
+          # Icon, version info and manifest (DPI awareness) for Beacon.exe.
+          go run github.com/tc-hib/go-winres@v0.3.3 simply --icon build/icon.png --manifest gui \
+            --product-name Beacon --product-version "$v" --file-version "$v" --file-description Beacon \
+            --copyright "Copyright © 2026 Beacon contributors" --out cmd/beacon/rsrc
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$v" -o build/Beacon.exe ./cmd/beacon
+          command -v makensis || export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          go run ./cmd/package -target windows -version "$v" -bin build/Beacon.exe
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        env:
           HOMEPAGE: ${{ github.server_url }}/${{ github.repository }}
-          VERSION: ${{ github.ref_name }}
+        run: |
+          v="${VERSION#v}"
+          go build -trimpath -ldflags "-s -w -X main.version=$v" -o build/beacon ./cmd/beacon
+          go run ./cmd/package -target linux -version "$v" -bin build/beacon
+
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
           path: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.exe
-            apps/desktop/release/*.AppImage
-            apps/desktop/release/*.deb
-            apps/desktop/release/*.rpm
+            release/*.dmg
+            release/*.exe
+            release/*.deb
+            release/*.rpm
+            release/*.tar.gz
           if-no-files-found: error
 
   release:

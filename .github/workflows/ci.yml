@@ -5,12 +5,9 @@ on:
   pull_request:
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  ui:
+    # The React UI (frontend/) and the docs: lint, formatting, types, build.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,57 +15,39 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run guard
       - run: npm run lint
+      - run: npm run format:check
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run bench
+      - run: npm run build:ui
 
   go:
-    # The Go port (go/, see docs/go-port). Runs alongside the TypeScript app until it replaces it.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: go
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          go-version-file: go.mod
       - name: Linux GUI libraries (Wails uses GTK 4 + WebKitGTK 6)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Public-repo guard
+        if: runner.os == 'Linux'
+        run: go run ./cmd/guard
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/bench
 
   e2e:
-    # Playwright drives the *packaged* app (electron-builder --dir output) on every OS.
-    needs: test
+    # Drives the built app (real windows, real UI) on every OS.
+    needs: [ui, go]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {
-              os: ubuntu-latest,
-              bin: apps/desktop/release/linux-unpacked/beacon,
-              pack: '--linux --dir',
-            }
-          - {
-              os: macos-latest,
-              bin: apps/desktop/release/mac-arm64/Beacon.app/Contents/MacOS/Beacon,
-              pack: '--mac --arm64 --dir -c.mac.target=dir',
-            }
-          - {
-              os: windows-latest,
-              bin: apps/desktop/release/win-unpacked/Beacon.exe,
-              pack: '--win --dir',
-            }
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -76,25 +55,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run icon
-      - run: npm run build
-      - run: npx electron-builder ${{ matrix.pack }} --publish never
-        working-directory: apps/desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Playwright (Linux, virtual display)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" npx playwright test
-        env:
-          BEACON_E2E_BIN: ${{ github.workspace }}/${{ matrix.bin }}
-      - name: Playwright
-        if: runner.os != 'Linux'
-        run: npx playwright test
-        env:
-          BEACON_E2E_BIN: ${{ github.workspace }}/${{ matrix.bin }}
-      - uses: actions/upload-artifact@v4
-        if: failure()
+      - uses: actions/setup-go@v5
         with:
-          name: e2e-results-${{ matrix.os }}
-          path: test-results
+          go-version-file: go.mod
+      - name: Linux GUI libraries, virtual display and clipboard tool
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb xclip dbus-x11
+      - run: npm ci
+      - run: npm run build:ui
+      - name: Build
+        shell: bash
+        run: |
+          ldflags="-s -w"
+          [ "$RUNNER_OS" = Windows ] && ldflags="$ldflags -H windowsgui"
+          go build -trimpath -ldflags "$ldflags" -o "$RUNNER_TEMP/beacon$([ "$RUNNER_OS" = Windows ] && echo .exe)" ./cmd/beacon
+      - name: End-to-end (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a --server-args="-screen 0 1280x1024x24" go test -tags e2e -count=1 -v ./e2e
+        env:
+          BEACON_E2E_BIN: ${{ runner.temp }}/beacon
+          BEACON_E2E_VISIBLE: '1'
+          BEACON_E2E_CLIPBOARD: '1'
+      - name: End-to-end
+        if: runner.os != 'Linux'
+        shell: bash
+        run: go test -tags e2e -count=1 -v ./e2e
+        env:
+          BEACON_E2E_BIN: ${{ runner.temp }}/beacon${{ runner.os == 'Windows' && '.exe' || '' }}
+          BEACON_E2E_VISIBLE: '1'
+          BEACON_E2E_CLIPBOARD: '1'
