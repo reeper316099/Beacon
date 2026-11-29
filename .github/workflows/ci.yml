@@ -24,6 +24,26 @@ jobs:
       - run: npm test
       - run: npm run bench
 
+  go:
+    # The Go port (go/, see docs/go-port). Runs alongside the TypeScript app until it replaces it.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go run ./cmd/bench
+
   e2e:
     # Playwright drives the *packaged* app (electron-builder --dir output) on every OS.
     needs: test
