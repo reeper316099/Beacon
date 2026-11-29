@@ -14,7 +14,7 @@ TypeScript code it replaces, measured on the same machine.
 | 1     | Fuzzy matcher, search engine (parser, frecency, ranking, StableList, protocol), JSON store | [phase-1.md](phase-1.md) |
 | 2     | Providers, app discovery, hub integrations                                                 | [phase-2.md](phase-2.md) |
 | 3     | Script Commands, workflows, sandboxed extensions, loopback API, CLI                        | [phase-3.md](phase-3.md) |
-| 4     | Wails v3 desktop shell: window, hotkey, tray, settings, the React UI on the Go engine      | phase-4.md               |
+| 4     | Wails v3 desktop shell: window, hotkey, tray, settings, the React UI on the Go engine      | [phase-4.md](phase-4.md) |
 | 5     | Packaging, CI, e2e on the Go build, removal of Electron/Node runtime code                  | phase-5.md               |
 
 ## How things are measured

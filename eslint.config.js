@@ -8,7 +8,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   { languageOptions: { globals: globals.node } },
   {
-    files: ['apps/desktop/src/renderer/**'],
+    files: ['apps/desktop/src/renderer/**', 'go/frontend/src/**'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {

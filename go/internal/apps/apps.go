@@ -141,6 +141,21 @@ func (p *Provider) Get(id string) (AppEntry, bool) {
 	return e, ok
 }
 
+// All returns every app, in discovery order.
+func (p *Provider) All() []AppEntry {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	var out []AppEntry
+	for _, src := range p.order {
+		for _, e := range p.bySource[src] {
+			if x, ok := p.byID[e.ID]; ok && x.Source == e.Source {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
 func (p *Provider) Count() int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()

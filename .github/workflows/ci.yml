@@ -40,6 +40,9 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
+      - name: Linux GUI libraries (Wails uses GTK 4 + WebKitGTK 6)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/bench

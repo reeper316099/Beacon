@@ -25,6 +25,8 @@ type Handlers struct {
 	Query  func(text string) []any
 	Run    func(script string, args []string) any
 	Reload func()
+	// E2E runs JavaScript in the launcher (end-to-end tests only; nil = the route doesn't exist).
+	E2E func(js string) (any, error)
 }
 
 // Info is what runtime/api.json holds.
@@ -107,6 +109,24 @@ func Start(dataDir string, h Handlers) (*Server, error) {
 		}
 		writeJSON(w, 200, h.Run(script, args))
 	})
+
+	if h.E2E != nil {
+		mux.HandleFunc("POST /v1/e2e/eval", func(w http.ResponseWriter, r *http.Request) {
+			var b struct {
+				JS string `json:"js"`
+			}
+			if json.NewDecoder(r.Body).Decode(&b) != nil || b.JS == "" {
+				writeJSON(w, 400, map[string]string{"error": "js required"})
+				return
+			}
+			v, err := h.E2E(b.JS)
+			if err != nil {
+				writeJSON(w, 200, map[string]any{"error": err.Error()})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"value": v})
+		})
+	}
 
 	guard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Block browsers (CSRF / DNS rebinding): no Origin, and Host must be our loopback address.
