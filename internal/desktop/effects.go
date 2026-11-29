@@ -184,9 +184,11 @@ func (s *shell) imagesDir() string { return filepath.Join(s.o.DataDir, "data", "
 
 // watchClipboard polls the system clipboard (there is no change event). Nothing leaves this machine.
 func (s *shell) watchClipboard() {
+	// Each platform's reader ignores whatever was on the clipboard before Beacon started. The toolkit's
+	// clipboard is only a fallback (Windows, or Linux without wl-paste/xclip): on GTK 4 it can't be read
+	// from this goroutine reliably.
 	r := newClipReader()
-	lastText, _ := s.app.Clipboard.Text() // whatever was there before Beacon started isn't recorded
-	lastImage := ""
+	lastText, lastImage := "", ""
 	t := time.NewTicker(600 * time.Millisecond)
 	go func() {
 		defer t.Stop()
@@ -199,7 +201,7 @@ func (s *shell) watchClipboard() {
 				continue
 			}
 			text := st.text
-			if !st.hasText {
+			if !st.hasText && runtime.GOOS != "darwin" {
 				text, _ = s.app.Clipboard.Text()
 			}
 			if text != "" {

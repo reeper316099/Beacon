@@ -237,18 +237,18 @@ export function App() {
         </div>
 
         {s.script && <ScriptPanel />}
+        {/* The scrolling element is the listbox itself, so it is the combobox's popup (keyboard users
+            move through it from the input with the arrow keys). The inner div only sizes the list. */}
         <div
+          id="results"
+          role="listbox"
+          aria-label="Results"
           className="results"
           hidden={!!s.script}
           ref={scrollRef}
           style={{ maxHeight: ROW * VISIBLE }}
         >
-          <div
-            id="results"
-            role="listbox"
-            aria-label="Results"
-            style={{ height: virt.getTotalSize(), position: 'relative' }}
-          >
+          <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
             {virt.getVirtualItems().map((v) => {
               const it = s.items[v.index] as ResultItem
               return (
