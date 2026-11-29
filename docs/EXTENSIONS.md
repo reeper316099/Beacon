@@ -59,12 +59,12 @@ module.exports = {
 }
 ```
 
-Types: `packages/sdk/src/index.ts` (`defineExtension`, `ExtensionContext`, …).
+Types: `sdk/beacon-sdk.ts` (`defineExtension`, `ExtensionContext`, …).
 
 ### Isolation
 
-- Each extension runs in its **own process** (Electron utilityProcess) inside a **QuickJS (WebAssembly) sandbox**: no Node APIs, no filesystem, no
-  network, no `require`; memory and run time are bounded. It can only call `ctx.*`, and every call is checked against the permissions you approved.
+- Each extension runs in its **own process** (`beacon __extension-host`) inside a **[goja](https://github.com/dop251/goja) sandbox** (a JavaScript engine
+  written in Go): no Node APIs, no filesystem, no network, no `require`; memory and run time are bounded. It can only call `ctx.*`, and every call is checked against the permissions you approved.
 - A crash never affects Beacon: a watchdog restarts the extension with backoff (1 s, 2 s, 4 s, …); after repeated crashes it is stopped.
 - Default deny. Permissions (shown in a native prompt when you enable, and again if the manifest's permissions change):
   `clipboard.read`, `clipboard.write`, `notifications`, `storage` (small private key/value store), `fs.read:<abs dir>`, `fs.write:<abs dir>` (symlinks are resolved;
@@ -77,8 +77,8 @@ Types: `packages/sdk/src/index.ts` (`defineExtension`, `ExtensionContext`, …).
 ### Develop
 
 ```bash
-npx tsx packages/sdk/cli/create.ts ./my-ext "My Extension"     # scaffold (manifest + index.js)
-npx tsx packages/sdk/cli/dev.ts ./my-ext "some query"          # run in the same sandbox, printing every ctx call and whether it would be allowed
+beacon ext new ./my-ext "My Extension"     # scaffold (manifest + index.js)
+beacon ext dev ./my-ext "some query"       # run in the same sandbox, printing every ctx call and whether it would be allowed
 ```
 
 Copy the folder into `<dataDir>/extensions/`; Beacon hot-reloads on every file change. Type `ext` in the launcher to enable it.

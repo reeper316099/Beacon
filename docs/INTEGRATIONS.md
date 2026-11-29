@@ -29,7 +29,7 @@ Matches also contribute to the default list (weight 0.9). The empty state shows 
 - **Cipherkeep.** Lab write-ups and flags are never read. If vault encryption is on, the whole adapter is skipped.
 - **Read-only.** Adapters never write. Schema newer than expected → that file is skipped with a warning (`hub` shows the count);
   corrupt files are skipped; nothing crashes.
-- Tests: `packages/providers/test/hub.test.ts` seeds gated pages / grades / write-ups with marker strings and fails if any appear in
+- Tests: `internal/providers/hub_test.go` seeds gated pages / grades / write-ups with marker strings and fails if any appear in
   results, previews, warnings or console output (with a control test showing the check can fail).
 
 ## Deep links (for you to add to the apps)
@@ -50,8 +50,8 @@ then route. Beacon only ever opens these five schemes.
 
 ## Source Adapter contract (v1)
 
-`packages/providers/src/hub/types.ts`. An adapter is `{ contractVersion: 1, id, name, scheme, triggers, dataDirEnv, folderName,
-load(dir, { now, showSpoilers }) => { items, warnings } }`. Rules: read-only; never throw on odd data (skip + warn); tolerate newer
+`internal/providers/hub.go`. An adapter is a `SourceAdapter{ID, Name, Scheme, Triggers, DataDirEnv, FolderName,
+Load(dir, LoadOptions{Now, ShowSpoilers}) LoadResult{Items, Warnings}}`. Rules: read-only; never throw on odd data (skip + warn); tolerate newer
 schema versions (skip that file); whatever must stay hidden must not be in `items` (Beacon does no further filtering); warnings must
 not contain item content. Items carry a primary action, optional secondary actions and an optional Markdown/text preview.
 The same shape can be implemented as an extension (M8): return the items from a `Provider.query`.

@@ -98,7 +98,9 @@ func TestLauncherFlows(t *testing.T) {
 	// alias + pin
 	b.search("alias ff firefox", "Alias")
 	b.eval("launcher", `key('Enter'); await sleep(300); return 1`)
-	if o := b.search("ff", "Alias"); !strings.Contains(o[0], "Firefox") {
+	// The alias row may land below a faster provider's rows (StableList never reorders above the
+	// selection), so look for it anywhere in the list.
+	if o := b.search("ff", "Alias"); !strings.Contains(strings.Join(o, "\n"), "FirefoxAlias") {
 		t.Fatal(o)
 	}
 	if o := b.search("safa", "Safari"); !strings.Contains(o[0], "Safari") {

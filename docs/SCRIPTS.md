@@ -62,8 +62,8 @@ steps in workflows.
 
 ## beacon-sdk (optional helpers)
 
-Print JSON Lines for list mode, and `@@beacon {json}` control lines (hidden from output) for notifications and progress. Helpers: `packages/sdk/script/beacon-sdk.mjs`
-(Node), `packages/sdk/python/beacon_sdk.py`, `packages/sdk/shell/beacon-sdk.sh`:
+Print JSON Lines for list mode, and `@@beacon {json}` control lines (hidden from output) for notifications and progress. Helpers: `sdk/node/beacon-sdk.mjs`
+(Node), `sdk/python/beacon_sdk.py`, `sdk/shell/beacon-sdk.sh`:
 
 ```python
 from beacon_sdk import emit, notify, progress

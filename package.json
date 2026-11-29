@@ -8,7 +8,7 @@
     "frontend"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.11"
   },
   "scripts": {
     "build:ui": "npm run build -w @beacon/frontend",
@@ -16,7 +16,8 @@
     "typecheck": "tsc -p frontend/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "postinstall": "node -e \"require('fs').writeFileSync('node_modules/go.mod', 'module node_modules\\n')\""
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

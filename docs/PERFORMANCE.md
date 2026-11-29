@@ -1,7 +1,15 @@
 # Performance (§2 targets)
 
+> **Beacon is now a Go app (Wails v3).** The current numbers, and how they compare with the Electron
+> builds measured below, are in [`docs/go-port/`](go-port/README.md), with the summary in
+> [phase 5](go-port/phase-5.md). Run `go run ./cmd/bench` (query latency) and `go run ./cmd/measure-app`
+> (size, start-up, idle memory). Everything below this note is the Electron-era record, kept for
+> comparison; the commands it names are in the git history before the port.
+
+## Electron builds (historical)
+
 Measured with `BEACON_SMOKE=1 npx electron apps/desktop` (dev build, Electron 45) and `npm run bench`.
-Numbers are from one machine; other OSes are pending CI runs.
+Numbers are from one machine.
 
 | Metric                                   | Target              | macOS (Apple, 166 apps)                                                                                                              |
 | ---------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

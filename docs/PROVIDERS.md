@@ -1,19 +1,22 @@
 # Providers
 
-Everything searchable is a `Provider` (`packages/shared/src/index.ts`): built-ins, the sibling-app adapters, and extensions all use the same contract.
+Everything searchable is a `core.Provider` (`internal/core/types.go`): built-ins, the sibling-app adapters, and extensions all use the same contract.
 
-```ts
-interface Provider {
-  id: string
-  name: string
-  triggers?: string[] // e.g. "cb ", "snip ", "> "
-  mode: 'global' | 'prefix-only' // global = contributes to the default list
-  weight?: number
-  timeoutMs?: number
-  query(q: ParsedQuery, ctx, signal: AbortSignal): AsyncIterable<ResultItem> | Promise<ResultItem[]>
-  activate?(itemId, actionId, ctx): Promise<void> // runs the action in the process that owns the provider
-  forget?(itemId): void // Ctrl/Cmd+Backspace
+```go
+type ProviderInfo struct {
+	ID, Name, Icon string
+	Triggers       []string      // e.g. "cb ", "snip ", "> "
+	Mode           string        // "global" (contributes to the default list) or "prefix-only"
+	Timeout        time.Duration // 0 = the engine's default
+	Weight         float64       // 0 = 1
 }
+
+type Provider interface {
+	Info() ProviderInfo
+	Query(ctx context.Context, q ParsedQuery, pc *Context) ([]ResultItem, error) // ctx is cancelled by the next query
+}
+
+// Optional: Activate(ctx, itemID, actionID, pc) error · Forget(itemID) error (Ctrl/Cmd+Backspace) · Refresh(ctx) error
 ```
 
 `ParsedQuery` = trigger prefix, free text, `key:value` filters (`type:` `in:` `ext:` `app:`), and `command` + `args` after a trigger. The parser is a pure, tested function.
@@ -26,7 +29,7 @@ interface Provider {
 | ------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | Apps                            | type a name                                            | Win Start Menu + UWP, macOS bundles, Linux `.desktop` (field codes, actions, Flatpak/Snap) |
 | Files                           | 3+ chars, or `f `                                      | built-in index (100k default) or Spotlight / Everything / plocate; `ext: in: type:`        |
-| Calculator                      | an expression                                          | math, units, bases, percent, date math, timezones; mathjs sandbox                          |
+| Calculator                      | an expression                                          | math, units, bases, percent, date math, timezones; own parser, no eval                     |
 | Clipboard                       | `cb `                                                  | text + images, dedupe, retention, pin, exclusions; never in the default list               |
 | Snippets / Notes / Todos        | `snip ` `note ` `todo `                                | placeholders `{clipboard} {date:…} {cursor} {prompt:x}`; `due:today`                       |
 | Quicklinks                      | `g ` `yt ` `gh ` …                                     | opens the browser, never fetches                                                           |
@@ -41,7 +44,7 @@ Each provider can be switched off in Settings → Providers (or `config/provider
 
 ## Writing a provider
 
-1. Implement the interface in `packages/providers/src/` (extend `LiveProvider` for computed results: it remembers the last results so `activate` can find the action).
+1. Implement the interface in `internal/providers/` (embed `Live` for computed results: it remembers the last results so `Activate` can find the action).
 2. Return `ResultItem`s with a primary `Action` (`copy`, `url`, `open`, `reveal`, `run`, `deeplink`, `custom`); mark anything dangerous `confirm: true`.
-3. Register it in `apps/desktop/src/worker/search.ts`.
-4. Test it with a `SearchEngine` and fake `Effects` (see `packages/providers/test/`). No test may touch the network, the real clipboard or the user's files.
+3. Register it in the provider list in `internal/app/backend.go`.
+4. Test it with a `core.SearchEngine` and fake `Effects` (see `internal/providers/*_test.go`). No test may touch the network, the real clipboard or the user's files.

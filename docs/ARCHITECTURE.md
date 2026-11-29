@@ -1,160 +1,99 @@
 # Architecture
 
-Beacon is an Electron app (TypeScript everywhere) organised as an npm-workspaces monorepo. Everything is local: no telemetry, no accounts, no network calls.
+Beacon is one Go binary with a React UI, on [Wails v3](https://v3.wails.io/). The UI runs in the
+operating system's own web view (WebKit on macOS, WebView2 on Windows, WebKitGTK on Linux), so no
+browser engine ships with the app. Everything is local: no telemetry, no accounts, no network calls.
 
 ```
-                       ┌────────────────────────── main process ───────────────────────────┐
- global hotkey ───────▶│ window manager (hidden, warm launcher window)   tray   single-instance│
- beacon:// URLs        │ settings (JsonFile)   Fastify API 127.0.0.1 + token   clipboard poll │
- CLI (beacon …) ──────▶│ effects broker (clipboard, browser, notifications, hotkeys)          │
-                       │ ExtensionManager ─────────────┐                                       │
-                       └───────┬───────────────────────┼───────────────────────────────────────┘
-                 MessagePort   │ (hot path bypasses main)│ utilityProcess per extension
-        ┌───────────────┐      ▼                        ▼
-        │ renderer      │◀────────────▶ ┌───────────────────────┐   ┌──────────────────────────┐
-        │ React+zustand │   queries,    │ search worker         │   │ extension process        │
-        │ virtual list  │   batches,    │ (utilityProcess)      │   │ QuickJS (WASM) sandbox,  │
-        └───────────────┘   script      │ providers, ranking,   │   │ ctx.* → host-checked     │
-                            events      │ frecency, indexes,    │   └──────────────────────────┘
-                                        │ scripts, workflows    │   ┌──────────────────────────┐
-                                        └──────────┬────────────┘   │ crawl child process      │
-                                                   │ spawn(file,argv)│ (exits after indexing)   │
-                                                   ▼                 └──────────────────────────┘
-                                          scripts / programs
+                    ┌──────────────────────────── beacon (one process) ──────────────────────────┐
+ global hotkey ────▶│ shell (internal/desktop): hidden launcher window, tray, settings windows,   │
+ beacon:// links    │ single instance, clipboard watcher, effects, local API 127.0.0.1 + token    │
+ CLI (beacon …) ───▶│                                                                             │
+                    │ backend (internal/app): engine, providers, frecency, file + app indexes,    │
+                    │ scripts, workflows, extension host                                          │
+                    └──────┬───────────────────────────┬──────────────────────────────┬──────────┘
+        Wails calls +      │                           │ stdin/stdout JSON lines      │ exec(file, argv)
+        events (Bridge)    ▼                           ▼                              ▼
+              ┌─────────────────────┐      ┌───────────────────────────┐     scripts / programs
+              │ web view: React UI  │      │ beacon __extension-host   │
+              │ (frontend/), same   │      │ one per extension: goja   │
+              │ code as before      │      │ sandbox, ctx.* host-checked│
+              └─────────────────────┘      └───────────────────────────┘
 ```
 
-## Packages
+```mermaid
+flowchart LR
+  UI["frontend/ (React)"] -- "Bridge.Send / Invoke" --> Shell["internal/desktop"]
+  Shell -- "beacon:* events" --> UI
+  Shell --> Backend["internal/app"]
+  Backend --> Engine["internal/core"]
+  Engine --> Providers["internal/providers, apps, scripts, workflows"]
+  Backend --> Ext["internal/extensions"]
+  Ext -- "JSON lines" --> Child["beacon __extension-host (goja)"]
+  CLI["beacon status / query / run"] -- "HTTP + token" --> API["internal/api"]
+  API --> Backend
+```
 
-| Package              | Purpose                                                                                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared`    | `APP_NAME`, the Provider / ResultItem / Action contract (Zod), `Effects`                                                                        |
-| `packages/matcher`   | fzf-style fuzzy scorer (boundary/camelCase/consecutive/prefix/acronym bonuses), lean search for big indexes                                     |
-| `packages/core`      | query parser, frecency (decay), ranking, stable result list, `SearchEngine`, MessagePort protocol                                               |
-| `packages/jsonstore` | atomic writes (tmp→fsync→rename), per-file queue, schema versions + migrations, corruption quarantine, rolling backups                          |
-| `packages/apps`      | app discovery for Windows/macOS/Linux, launch, incremental refresh                                                                              |
-| `packages/providers` | built-in providers (calculator, dev utils, clipboard, snippets, notes, files, bookmarks, SSH, hub adapters, scripts, workflows, extension host) |
-| `packages/sdk`       | extension types, scaffold + dev runner, script helpers (Node/Python/shell)                                                                      |
-| `apps/desktop`       | Electron main / preload / worker entries, React renderer, CLI, packaging                                                                        |
+## Layout
+
+| Path                  | Purpose                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `cmd/beacon`          | the binary: app, CLI (`toggle`, `query`, `run`, …), `ext new/dev`, extension host                    |
+| `internal/matcher`    | fzf-style fuzzy scorer (boundary/camelCase/consecutive/prefix bonuses), lean search for big indexes  |
+| `internal/core`       | result types, query parser, frecency, ranking, `StableList`, `SearchEngine`, the UI message protocol |
+| `internal/jsonstore`  | atomic writes (tmp → fsync → rename), per-file lock, schema versions, corruption quarantine, backups |
+| `internal/apps`       | app discovery for Windows/macOS/Linux, launch, incremental refresh                                   |
+| `internal/providers`  | built-in providers (calculator, files, clipboard, snippets, bookmarks, SSH, hub adapters, …)         |
+| `internal/scripts`    | Script Commands: headers, trust, interpreters, streaming runner, provider                            |
+| `internal/workflows`  | JSON/YAML workflows                                                                                  |
+| `internal/extensions` | manifests, permission grants, the host (crash backoff) and the goja sandbox                          |
+| `internal/app`        | the backend: wires everything to the data folder (no GUI dependency)                                 |
+| `internal/desktop`    | the Wails shell and the `Bridge` service the UI calls                                                |
+| `internal/api`, `cli` | local control API and the CLI                                                                        |
+| `frontend/`           | the React UI; `bridge.ts` implements `window.beacon` on Wails; built and embedded into the binary    |
+| `sdk/`                | extension template and types, Script Command helpers (Node, Python, shell)                           |
+| `e2e/`                | end-to-end tests that drive a built binary                                                           |
+| `cmd/package`         | installers (dmg, NSIS + portable, deb/rpm/tar.gz)                                                    |
 
 ## The hot path
 
-Keystroke → renderer → **MessagePort straight to the search worker** → providers run concurrently (each with a timeout and an `AbortSignal`) → results stream back **per provider** as they finish → the renderer merges them with `StableList`, which never reorders rows at or above the selection (late results append; a higher-scored duplicate upgrades its row in place). The main process is not on this path.
-The launcher window is created hidden at startup and only ever shown/hidden (never rebuilt), so summon latency is a `show()` plus one frame.
+Keystroke → React → `MessagePort` (same as under Electron) → `bridge.ts` → `Bridge.Send` → the engine.
+Providers run concurrently, each in its own goroutine with a timeout; a provider that hangs is
+abandoned, never waited on. Results stream back **per provider** as Wails events. The UI merges them
+with `StableList`, which never reorders rows at or above the selection (late results append; a
+higher-scored duplicate upgrades its row in place). A new query cancels the previous one, and when an
+index finishes building, the last query re-runs under the same id.
 
-## Why separate processes
+The launcher window is created hidden at start-up and only shown and hidden, never rebuilt. On macOS
+it is a non-activating panel, so summoning it doesn't take focus away from your app's menu bar.
 
-- **Search worker** (utilityProcess): indexes and providers can't jank the UI.
-- **Crawl child process**: crawling allocates a lot of garbage; a process that exits returns it to the OS (idle memory matters).
-- **Extension process** per extension: crash isolation + watchdog; the code itself runs in a QuickJS WebAssembly sandbox (see `docs/EXTENSIONS.md`).
+## Processes
+
+- **beacon**: the app. Indexes, providers and the UI bridge share one process; goroutines keep slow
+  work (crawling, app discovery) off the UI.
+- **The web view's helper processes**, started by the OS web view.
+- **One `beacon __extension-host` per enabled extension**: crash isolation, a memory limit and a
+  restart watchdog. The extension's code runs in [goja](https://github.com/dop251/goja), a JavaScript
+  engine in Go, with nothing but `module`, `exports` and a frozen `ctx` (see `docs/EXTENSIONS.md`).
 
 ## Side effects
 
-The worker never touches the clipboard, browser or notifications directly. It asks main (`Effects`), which performs a fixed set of operations with validation (http(s)-only URLs, allow-listed deep-link schemes, absolute paths). Programs are always `spawn(file, argv)`; there is no shell-string execution anywhere (an ESLint rule bans `eval`/`new Function`).
+Providers never touch the clipboard, browser or notifications directly; they ask the shell
+(`core.Effects`), which performs a fixed set of operations with validation: http(s)-only URLs,
+allow-listed deep-link schemes, absolute paths. Programs are always run as `exec(file, argv)`; there
+is no shell-string execution anywhere.
 
 ## Storage
 
-`<dataDir>` (`%APPDATA%\Beacon`, `~/Library/Application Support/Beacon`, `$XDG_CONFIG_HOME|~/.config/Beacon`; override with `BEACON_DATA_DIR`) holds `config/` (hand-editable JSON), `data/`, `scripts/`, `workflows/`, `extensions/`, `backups/`. Indexes live in the OS cache dir. See `docs/PRIVACY.md`.
+`<dataDir>` (`%APPDATA%\Beacon`, `~/Library/Application Support/Beacon`,
+`$XDG_CONFIG_HOME|~/.config/Beacon`; override with `BEACON_DATA_DIR`) holds `config/` (hand-editable
+JSON), `data/`, `scripts/`, `workflows/`, `extensions/`. Indexes live in the OS cache folder. The
+files are the same as in the Electron versions, so an existing data folder keeps working. See
+`docs/PRIVACY.md`.
 
 ## Local API
 
-Fastify on `127.0.0.1` (ephemeral port), per-launch bearer token in `runtime/api.json` (0600). Requests with an `Origin` header or a wrong `Host` are rejected (CSRF / DNS rebinding). Used by the CLI (`toggle|show|hide|status|reload|query|run`); not on the search hot path.
-
-
-## Diagram
-
-```mermaid
-%% Generated by https://gitdiagram.com/reeper316099/beacon
-flowchart TD
-
-subgraph group_desktop["Desktop experience"]
-  node_launcher["Launcher UI<br/>[App.tsx]"]
-  node_renderer_entry["Renderer entry<br/>[main.tsx]"]
-  node_renderer_state["Renderer state<br/>[store.ts]"]
-  node_script_panel["Script panel<br/>[ScriptPanel.tsx]"]
-  node_main_process["Electron main<br/>[index.ts]"]
-end
-
-subgraph group_search["Search and indexing"]
-  node_search_worker["Search worker<br/>[search.ts]"]
-  node_engine["Search engine<br/>[engine.ts]"]
-  node_query_parser["Query parser<br/>[parser.ts]"]
-  node_app_discovery["App discovery<br/>[linux.ts]"]
-end
-
-subgraph group_providers["Provider capabilities"]
-  node_provider_contract["Provider contract<br/>[base.ts]"]
-  node_provider_catalog["Provider catalog<br/>[index.ts]"]
-  node_file_search["File search<br/>[files.ts]"]
-  node_calculator["Calculator and utilities<br/>[calc.ts]"]
-  node_clipboard["Clipboard history<br/>[clipboard.ts]"]
-  node_notes_bookmarks["Notes and bookmarks<br/>[notes.ts]"]
-  node_workflows["Workflows<br/>[workflows.ts]"]
-end
-
-subgraph group_execution["Actions and integrations"]
-  node_scripts["Script commands<br/>[manager.ts]"]
-  node_extensions["Extensions<br/>[host.ts]"]
-  node_hub["Hub integrations<br/>[provider.ts]"]
-  node_cli["CLI<br/>[beacon.mjs]"]
-  node_local_store[("Local JSON store<br/>[index.ts]")]
-end
-
-node_user(("User"))
-
-node_user -->|"types query"| node_launcher
-node_renderer_entry -->|"renders"| node_launcher
-node_launcher -->|"reads state"| node_renderer_state
-node_launcher -->|"renders"| node_script_panel
-node_renderer_state -.->|"requests search"| node_search_worker
-node_main_process -->|"initializes worker"| node_search_worker
-node_search_worker -->|"queries"| node_engine
-node_engine -->|"parses query"| node_query_parser
-node_engine -->|"queries providers"| node_provider_contract
-node_search_worker -->|"registers providers"| node_provider_catalog
-node_search_worker -->|"discovers apps"| node_app_discovery
-node_provider_catalog -->|"includes"| node_calculator
-node_provider_catalog -->|"includes"| node_file_search
-node_provider_catalog -.->|"includes"| node_clipboard
-node_provider_catalog -.->|"includes"| node_notes_bookmarks
-node_provider_catalog -.->|"includes"| node_workflows
-node_search_worker -->|"loads scripts"| node_scripts
-node_main_process -->|"hosts extensions"| node_extensions
-node_provider_catalog -.->|"includes"| node_hub
-node_main_process -->|"serves commands"| node_cli
-node_main_process -.->|"persists settings"| node_local_store
-node_scripts -->|"uses actions"| node_provider_contract
-
-click node_launcher "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/renderer/App.tsx"
-click node_renderer_entry "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/renderer/main.tsx"
-click node_renderer_state "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/renderer/store.ts"
-click node_script_panel "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/renderer/ScriptPanel.tsx"
-click node_main_process "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/main/index.ts"
-click node_search_worker "https://github.com/reeper316099/beacon/blob/main/apps/desktop/src/worker/search.ts"
-click node_engine "https://github.com/reeper316099/beacon/blob/main/packages/core/src/engine.ts"
-click node_query_parser "https://github.com/reeper316099/beacon/blob/main/packages/core/src/parser.ts"
-click node_app_discovery "https://github.com/reeper316099/beacon/blob/main/packages/apps/src/linux.ts"
-click node_provider_contract "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/base.ts"
-click node_provider_catalog "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/index.ts"
-click node_file_search "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/files.ts"
-click node_calculator "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/calc.ts"
-click node_clipboard "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/clipboard.ts"
-click node_notes_bookmarks "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/notes.ts"
-click node_workflows "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/workflows.ts"
-click node_scripts "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/scripts/manager.ts"
-click node_extensions "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/extensions/host.ts"
-click node_hub "https://github.com/reeper316099/beacon/blob/main/packages/providers/src/hub/provider.ts"
-click node_cli "https://github.com/reeper316099/beacon/blob/main/apps/desktop/cli/beacon.mjs"
-click node_local_store "https://github.com/reeper316099/beacon/blob/main/packages/jsonstore/src/index.ts"
-
-classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
-classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
-classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
-classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
-classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
-classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
-classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
-class node_launcher,node_renderer_entry,node_renderer_state,node_script_panel,node_main_process,node_user toneBlue
-class node_search_worker,node_engine,node_query_parser,node_app_discovery toneAmber
-class node_provider_contract,node_provider_catalog,node_file_search,node_calculator,node_clipboard,node_notes_bookmarks,node_workflows toneMint
-class node_scripts,node_extensions,node_hub,node_cli,node_local_store toneRose
-```
+The standard library's HTTP server on `127.0.0.1` (ephemeral port), with a per-launch bearer token in
+`runtime/api.json` (0600). Requests with an `Origin` header or a wrong `Host` are rejected (CSRF / DNS
+rebinding). Used by the CLI (`toggle|show|hide|status|reload|query|run`); not on the search hot path.
+With `BEACON_E2E=1` (tests only) it also runs JavaScript in a window for the end-to-end tests.

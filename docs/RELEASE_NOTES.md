@@ -8,13 +8,13 @@ A local-first, keyboard-first command bar for Windows, macOS and Linux. No telem
 - **Apps, files, calculator** (math, units, percent, dates, timezones), **clipboard history** (private by default), **snippets, notes, todos, timers, emoji, color, dev utilities, quicklinks, system commands, processes, bookmarks, SSH hosts**.
 - **Hub for your own apps**: read-only search of Lorekeeper, Cipherkeep (copy command syntax), Worldloom (spoiler-safe) and Classpad (deadlines; grades never shown).
 - **Script Commands**: point at a folder; output streams live in the launcher, with trust-on-first-use per script version, cancel/re-run, list mode, secret arguments and optional ssh remote runs.
-- **Workflows** (no code) and **sandboxed extensions** (QuickJS/WASM, default-deny permissions, crash watchdog).
+- **Workflows** (no code) and **sandboxed extensions** (goja, default-deny permissions, crash watchdog).
 - **CLI**: `beacon toggle|show|hide|status|reload|query|run`.
 - Calm, glassy UI with light/dark/system themes, accent colour, high-contrast mode, screen-reader semantics and a first-run setup wizard.
 
 ## Downloads
 
-Windows: NSIS installer and portable `.exe` · macOS: universal `.dmg` · Linux: AppImage, `.deb`, `.rpm`. Verify with `SHA256SUMS.txt`.
+Windows: NSIS installer and portable `.exe` · macOS: universal `.dmg` · Linux: `.deb`, `.rpm`, `.tar.gz`. Verify with `SHA256SUMS.txt`.
 
 ## Known limits
 
