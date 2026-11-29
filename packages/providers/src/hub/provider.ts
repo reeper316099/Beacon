@@ -34,6 +34,8 @@ export class HubSourceProvider extends LiveProvider {
     private adapter: SourceAdapter,
     private cfg: JsonFile<IntegrationsFile>,
     private ttlMs = 60_000,
+    /** The date adapters see (deadlines "today"). */
+    private now: () => Date = () => new Date(),
   ) {
     super()
     this.triggers = adapter.triggers
@@ -60,7 +62,7 @@ export class HubSourceProvider extends LiveProvider {
       return
     }
     try {
-      const r = await this.adapter.load(dir, { now: new Date(), showSpoilers: c.showSpoilers })
+      const r = await this.adapter.load(dir, { now: this.now(), showSpoilers: c.showSpoilers })
       this.items = r.items
       this.warnings = r.warnings
     } catch {

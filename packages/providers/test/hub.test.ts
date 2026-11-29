@@ -436,7 +436,7 @@ describe('Classpad adapter: grade safety', () => {
     await cfg.set({
       classpad: { enabled: true, deepLinks: true, showSpoilers: false, dir: join(root, 'cp') },
     })
-    const p = new HubSourceProvider(classpad, cfg)
+    const p = new HubSourceProvider(classpad, cfg, 60_000, () => NOW)
     const e = new SearchEngine({ ctx: { now: Date.now } })
     e.register(p)
     const empty: ResultItem[] = []
