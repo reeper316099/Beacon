@@ -15,3 +15,7 @@ private-fixtures/*
 apps/desktop/build/icon.png
 test-results/
 playwright-report/
+
+# Go build/test byproducts
+*.test
+*.prof
