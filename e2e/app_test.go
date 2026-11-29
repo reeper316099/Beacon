@@ -88,6 +88,12 @@ func TestLauncherFlows(t *testing.T) {
 		// clipboard history: copy something outside Beacon, then find it behind the `cb ` trigger...
 		time.Sleep(1500 * time.Millisecond) // let the watcher take its baseline
 		clipboardWrite(t, "e2e-clipboard-marker-123")
+		t.Cleanup(func() {
+			if t.Failed() {
+				q, err := b.api("query", "POST", map[string]string{"text": "cb "})
+				t.Logf("clipboard now %q; `cb ` via the API: %v %v", clipboardRead(), q, err)
+			}
+		})
 		b.search("cb e2e-clipboard", "e2e-clipboard-marker-123")
 		// ...and never in the default (no-trigger) list
 		if v := b.eval("launcher", `await type('e2e-clipboard-marker'); await sleep(500); return document.body.innerText.includes('e2e-clipboard-marker-123')`); v != false {

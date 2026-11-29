@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -189,6 +190,12 @@ func (s *shell) watchClipboard() {
 	// from this goroutine reliably.
 	r := newClipReader()
 	lastText, lastImage := "", ""
+	// In end-to-end runs only, say what the watcher sees (sizes and states, never the text).
+	debug := func(string, ...any) {}
+	if os.Getenv("BEACON_E2E") == "1" {
+		debug = func(f string, a ...any) { fmt.Fprintf(os.Stderr, "clipboard watcher: "+f+"\n", a...) }
+	}
+	debug("started")
 	t := time.NewTicker(600 * time.Millisecond)
 	go func() {
 		defer t.Stop()
@@ -200,6 +207,7 @@ func (s *shell) watchClipboard() {
 			if !st.changed {
 				continue
 			}
+			debug("change: hasText=%v len=%d concealed=%v png=%d", st.hasText, len(st.text), st.concealed, len(st.png))
 			text := st.text
 			if !st.hasText && runtime.GOOS != "darwin" {
 				text, _ = s.app.Clipboard.Text()
@@ -207,7 +215,8 @@ func (s *shell) watchClipboard() {
 			if text != "" {
 				if text != lastText {
 					lastText = text
-					s.be.Clip.AddText(text, st.concealed)
+					e := s.be.Clip.AddText(text, st.concealed)
+					debug("recorded=%v", e != nil)
 				}
 				continue
 			}
