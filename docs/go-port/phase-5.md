@@ -88,11 +88,42 @@ view.
 
 ## How it was checked
 
-- `go vet`, `go test -race ./...` and the guard pass on macOS locally and on Linux, macOS and Windows
-  in CI.
-- The end-to-end tests pass locally on macOS (the visible-window tests are skipped locally, by design).
-  In CI they run in full on all three systems.
+- `go vet`, `go test -race ./...` and the guard pass locally on macOS, and in CI on Linux, macOS and
+  Windows.
+- The end-to-end tests pass in full in CI on all three systems: real windows, the real clipboard, and
+  Linux under a virtual display. Locally the tests that show windows or use the clipboard are
+  skipped, by design.
 - A universal DMG was built locally with `go run ./cmd/package -target darwin`.
+
+### Hotkey → visible on CI
+
+From `TestShowPerformance` (15 show/hide cycles through the local API, median), over the last four
+green runs on GitHub's shared runners:
+
+| System  | Hotkey → visible, p50 | Target       |
+| ------- | --------------------- | ------------ |
+| Linux   | 33–40 ms              | < 60 ms warm |
+| macOS   | 37–63 ms              | < 60 ms warm |
+| Windows | 65–77 ms              | < 60 ms warm |
+
+Shared runners are noisy and have no GPU, so CI only enforces a 400 ms budget. The Electron build
+measured 22–24 ms on the M2 laptop (`docs/PERFORMANCE.md`); it never reported per-system CI figures,
+so there is no like-for-like comparison here. Windows is over the 60 ms target on CI and hasn't been
+measured on real hardware.
+
+### What the end-to-end tests caught
+
+Running the full suite on all three systems found three bugs that unit tests couldn't:
+
+- **Clipboard history on macOS and Linux** recorded nothing. The watcher read a baseline through the
+  UI toolkit's clipboard from a background goroutine, which stalls on GTK 4 and was unreliable on
+  macOS. Each platform's reader now handles the baseline itself; on Linux it reads the text with
+  `wl-paste`/`xclip`, with a 2 s limit per call.
+- **A `cb ` query typed right after a copy** could miss it for good, because the watcher polls. Recording
+  an entry now re-runs the open query.
+- **Accessibility on Linux:** the results list scrolled inside a plain wrapper, so axe reported a
+  scrollable region keyboard users couldn't reach. The scrolling element is now the listbox itself
+  (the combobox's popup, reached with the arrow keys).
 
 ## Not done / differences that remain
 
