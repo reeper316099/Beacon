@@ -97,8 +97,8 @@ view.
 
 ### Hotkey → visible on CI
 
-From `TestShowPerformance` (15 show/hide cycles through the local API, median), over the last four
-green runs on GitHub's shared runners:
+From `TestShowPerformance` (15 show/hide cycles through the local API, median), across the last five CI
+runs on GitHub's shared runners:
 
 | System  | Hotkey → visible, p50 | Target       |
 | ------- | --------------------- | ------------ |
