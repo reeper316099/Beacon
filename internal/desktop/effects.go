@@ -217,6 +217,9 @@ func (s *shell) watchClipboard() {
 					lastText = text
 					e := s.be.Clip.AddText(text, st.concealed)
 					debug("recorded=%v", e != nil)
+					if e != nil {
+						s.be.Engine.Invalidate() // an open `cb ` query shows the new copy
+					}
 				}
 				continue
 			}
@@ -234,7 +237,9 @@ func (s *shell) watchClipboard() {
 				os.MkdirAll(s.imagesDir(), 0o700)
 				os.WriteFile(filepath.Join(s.imagesDir(), h+".png"), st.png, 0o600)
 			}
-			s.be.Clip.AddImage(h, len(st.png), st.concealed)
+			if s.be.Clip.AddImage(h, len(st.png), st.concealed) != nil {
+				s.be.Engine.Invalidate()
+			}
 		}
 	}()
 }
