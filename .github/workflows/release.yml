@@ -57,7 +57,11 @@ jobs:
             --product-name Beacon --product-version "$v" --file-version "$v" --file-description Beacon \
             --copyright "Copyright © 2026 Beacon contributors" --out cmd/beacon/rsrc
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$v" -o build/Beacon.exe ./cmd/beacon
-          command -v makensis || export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          # NSIS isn't preinstalled on every runner image.
+          if ! command -v makensis && [ ! -x "/c/Program Files (x86)/NSIS/makensis.exe" ]; then
+            choco install nsis -y --no-progress
+          fi
+          export PATH="$PATH:/c/Program Files (x86)/NSIS:/c/Program Files/NSIS"
           go run ./cmd/package -target windows -version "$v" -bin build/Beacon.exe
 
       - name: Package (Linux)
