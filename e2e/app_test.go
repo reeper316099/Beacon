@@ -123,8 +123,7 @@ func TestPersistence(t *testing.T) {
 	}
 	first.eval("launcher", `key('Enter'); return 1`)
 	// Settings, the same page and API the Settings window uses (loaded in the hidden launcher here).
-	first.eval("launcher", `setTimeout(() => { location.hash = '#settings'; location.reload() }, 50); return 1`)
-	time.Sleep(1500 * time.Millisecond)
+	first.openSettingsInLauncher()
 	first.eval("launcher", `await until(() => heading(/Settings/));
 		const theme = [...document.querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Theme')).querySelector('select');
 		Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(theme, 'light');
@@ -168,8 +167,7 @@ func TestAccessibility(t *testing.T) {
 		}
 	}
 	check("launcher")
-	b.eval("launcher", `setTimeout(() => { location.hash = '#settings'; location.reload() }, 50); return 1`)
-	time.Sleep(1500 * time.Millisecond)
+	b.openSettingsInLauncher()
 	v := b.eval("launcher", string(axe)+`
 		await until(() => heading(/Settings/));
 		const r = await axe.run(document, { resultTypes: ['violations'] });

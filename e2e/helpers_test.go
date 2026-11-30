@@ -232,6 +232,23 @@ func (b *beacon) waitUI() {
 	b.t.Fatal("the launcher UI never loaded")
 }
 
+// openSettingsInLauncher reloads the launcher window as the Settings page (the same page and API the
+// Settings window uses) and waits until it is up; a slow machine can take seconds to reload.
+func (b *beacon) openSettingsInLauncher() {
+	b.t.Helper()
+	b.eval("launcher", `setTimeout(() => { location.hash = '#settings'; location.reload() }, 50); return 1`)
+	time.Sleep(300 * time.Millisecond)
+	// A call sent while the page is reloading is lost and times out after 10 s, so allow a few.
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		out, err := b.api("e2e/eval", "POST", map[string]string{"window": "launcher",
+			"js": `return [...document.querySelectorAll('h1,h2')].some((h) => /Settings/.test(h.textContent))`})
+		if err == nil && out["value"] == true {
+			return
+		}
+	}
+	b.t.Fatal("the Settings page never loaded")
+}
+
 // search types q in the launcher and waits until an option contains want; it returns the options.
 func (b *beacon) search(q, want string) []string {
 	b.t.Helper()
